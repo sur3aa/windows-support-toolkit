@@ -14,19 +14,21 @@ jobs:
         shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install test tools
+      # PowerShell 7 fetches the tools for both versions, because the installer hangs in 5.1.
+      - name: Get test tools
+        shell: pwsh
         run: |
-          # Windows PowerShell stops to ask about this provider unless it is installed first.
-          if ($PSVersionTable.PSVersion.Major -eq 5) { Install-PackageProvider NuGet -MinimumVersion 2.8.5.201 -Scope CurrentUser -Force | Out-Null }
-          Set-PSRepository PSGallery -InstallationPolicy Trusted
-          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
-          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+          New-Item -ItemType Directory tools | Out-Null
+          Save-Module Pester -RequiredVersion 5.7.1 -Path tools -Force
+          Save-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Path tools -Force
       - name: Lint
         run: |
+          Import-Module ./tools/PSScriptAnalyzer/1.24.0/PSScriptAnalyzer.psd1
           $found = Invoke-ScriptAnalyzer SupportToolkit -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
           $found | Format-Table -AutoSize
           if ($found) { exit 1 }
       - name: Test
         run: |
-          Import-Module Pester -RequiredVersion 5.7.1
+          $PSVersionTable.PSVersion.ToString()
+          Import-Module ./tools/Pester/5.7.1/Pester.psd1
           Invoke-Pester tests -Output Detailed -CI
