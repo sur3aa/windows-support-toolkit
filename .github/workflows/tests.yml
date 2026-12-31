@@ -1,0 +1,29 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test tools
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+      - name: Lint
+        run: |
+          $found = Invoke-ScriptAnalyzer SupportToolkit -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+          $found | Format-Table -AutoSize
+          if ($found) { exit 1 }
+      - name: Test
+        run: |
+          Import-Module Pester -RequiredVersion 5.7.1
+          Invoke-Pester tests -Output Detailed -CI

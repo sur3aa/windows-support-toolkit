@@ -1,0 +1,69 @@
+# Windows Support Toolkit
+
+[![tests](https://github.com/sur3aa/windows-support-toolkit/actions/workflows/tests.yml/badge.svg)](https://github.com/sur3aa/windows-support-toolkit/actions/workflows/tests.yml)
+
+![Test-NetworkPath stops at DNS and names the next step](assets/preview.png)
+
+PowerShell checks and short guides for four common service desk tickets: a slow PC, no internet, a locked account and a new starter.
+
+The commands only read settings. They never change the PC, and every problem comes with a next step.
+
+## Try it
+
+It works in Windows PowerShell 5.1 and PowerShell 7, with no admin rights needed.
+
+```powershell
+git clone https://github.com/sur3aa/windows-support-toolkit
+cd windows-support-toolkit
+Import-Module .\SupportToolkit
+Get-PCHealth | Format-Table -Wrap
+Test-NetworkPath
+```
+
+If Windows blocks the module, allow scripts for this window only: `Set-ExecutionPolicy -Scope Process RemoteSigned`.
+
+## Commands
+
+| Command | What it answers |
+| --- | --- |
+| `Get-PCHealth` | Is it disk space, memory, a needed restart or a failed service? |
+| `Test-NetworkPath` | Which step breaks: IP address, gateway, DNS or the port? |
+| `Get-InactiveAccount` | Which enabled accounts have not signed in for 90 days? |
+| `New-TicketNote` | Turns the results into text for ServiceNow or Jira |
+
+Put the result straight into a ticket:
+
+```powershell
+Test-NetworkPath | New-TicketNote -Issue 'No internet' | Set-Clipboard
+```
+
+`Get-InactiveAccount` reads accounts from the Active Directory module:
+
+```powershell
+Get-ADUser -Filter * -Properties LastLogonDate, WhenCreated | Get-InactiveAccount -Days 90
+```
+
+`LastLogonDate` can be up to about two weeks behind, so check before you disable anyone.
+
+## Guides
+
+- [PC is slow](runbooks/slow-pc.md)
+- [No internet or can't reach a site](runbooks/no-internet.md)
+- [Account keeps locking](runbooks/account-locked.md)
+- [New starter](runbooks/new-starter.md)
+
+Each guide says when to escalate and what to include.
+
+## Decisions
+
+- **The network test stops at the first failure.** If DNS is broken, a failed port test tells you nothing new.
+- **A silent gateway is a warning.** Many routers block ping, so the test carries on.
+- **New starters are not called inactive.** An account that has never signed in counts from the day it was made.
+
+## Tests
+
+The tests replace Windows with made-up results, so they can check a full disk or a broken DNS server on any PC. GitHub runs them in both PowerShell versions. `Get-InactiveAccount` has been tested with sample accounts, not a live domain.
+
+## Credits
+
+Made by Malik Nakoa. MIT licence.
