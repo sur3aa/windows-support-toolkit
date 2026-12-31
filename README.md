@@ -1,8 +1,8 @@
 # Windows Support Toolkit
 
-[![tests](https://github.com/sur3aa/windows-support-toolkit/actions/workflows/tests.yml/badge.svg)](https://github.com/sur3aa/windows-support-toolkit/actions/workflows/tests.yml)
+![A check runs through IP address, gateway and DNS, and stops at DNS because the name has no address](assets/hero.svg)
 
-![Test-NetworkPath stops at DNS and names the next step](assets/preview.png)
+[![tests](https://github.com/sur3aa/windows-support-toolkit/actions/workflows/tests.yml/badge.svg)](https://github.com/sur3aa/windows-support-toolkit/actions/workflows/tests.yml)
 
 PowerShell checks and short guides for four common service desk tickets: a slow PC, no internet, a locked account and a new starter.
 
