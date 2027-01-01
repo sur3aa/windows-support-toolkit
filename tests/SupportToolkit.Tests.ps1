@@ -134,11 +134,17 @@ Describe 'The parts that talk to Windows' {
     }
     It 'picks the adapter that leads to the internet, not a virtual one' {
         Mock -ModuleName SupportToolkit Get-NetIPConfiguration {
-            foreach ($a in @('vEthernet', $null, 'Up'), @('Ethernet', '10.0.0.1', 'Disconnected'), @('Wi-Fi', '10.0.0.1', 'Up')) {
-                [pscustomobject]@{ InterfaceAlias = $a[0]; IPv4Address = '10.0.0.5'; IPv4DefaultGateway = $a[1]; NetAdapter = [pscustomobject]@{ Status = $a[2] } }
+            foreach ($a in @('vEthernet', $null), @('Wi-Fi', '10.0.0.1')) {
+                [pscustomobject]@{ InterfaceAlias = $a[0]; IPv4Address = '10.0.0.5'; IPv4DefaultGateway = $a[1]; NetAdapter = [pscustomobject]@{ Status = 'Up' } }
             }
         }
         (InModuleScope SupportToolkit { Get-ActiveIPConfig }).InterfaceAlias | Should -Be 'Wi-Fi'
+    }
+    It 'does not count an unplugged adapter, even if it kept its address' {
+        Mock -ModuleName SupportToolkit Get-NetIPConfiguration {
+            [pscustomobject]@{ InterfaceAlias = 'Ethernet'; IPv4Address = '10.0.0.5'; IPv4DefaultGateway = '10.0.0.1'; NetAdapter = [pscustomobject]@{ Status = 'Disconnected' } }
+        }
+        InModuleScope SupportToolkit { Get-ActiveIPConfig } | Should -BeNullOrEmpty
     }
     It 'leaves out services that are meant to be stopped' {
         Mock -ModuleName SupportToolkit Get-CimInstance {
