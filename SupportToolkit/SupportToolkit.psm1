@@ -140,6 +140,81 @@ function Get-InactiveAccount {
     }
 }
 
+function Get-StreamKind {
+    # Names lie, so look at the first bytes.
+    param([byte[]]$Bytes)
+    if (-not $Bytes -or $Bytes.Count -eq 0) { return 'Empty' }
+    $hex = [BitConverter]::ToString($Bytes)
+    switch -Regex ($hex) {
+        '^4D-5A' { return 'Program' }                    # MZ
+        '^50-4B-0[357]' { return 'Zip or Office file' }  # PK
+        '^25-50-44-46' { return 'PDF' }
+        '^(FF-D8-FF|89-50-4E-47|47-49-46-38)' { return 'Picture' }
+    }
+    if ($Bytes -contains 0) { return 'Binary data' }
+    # Programs and pictures are sometimes stored as base64 text, which starts like this.
+    $text = [Text.Encoding]::ASCII.GetString($Bytes)
+    if ($text -cmatch '^TV[opqr]') { return 'Program, as base64 text' }
+    if ($text -cmatch '^(/9j/|iVBORw0KGgo)') { return 'Picture, as base64 text' }
+    'Text'
+}
+
+function Get-StreamStart {
+    param([string]$Path, [string]$Stream, [int]$Count = 64)
+    $read = @{ LiteralPath = $Path; Stream = $Stream; TotalCount = $Count; ErrorAction = 'Stop' }
+    # The way to ask for bytes changed in PowerShell 6.
+    if ($PSVersionTable.PSVersion.Major -ge 6) { $read.AsByteStream = $true } else { $read.Encoding = 'Byte' }
+    [byte[]]@(Get-Content @read)
+}
+
+function Get-HiddenStream {
+    <#
+    .SYNOPSIS
+        Finds data hidden behind ordinary files in NTFS alternate data streams. Changes nothing.
+    .DESCRIPTION
+        A file on NTFS can carry extra streams. File Explorer doesn't show them, and the size it reports
+        leaves them out. Windows uses one itself, Zone.Identifier, to remember that a file was downloaded.
+        That and a few other known ones are left out unless -IncludeKnown is used.
+    .EXAMPLE
+        Get-HiddenStream C:\Users\sam\Downloads -Recurse | Format-Table -Wrap
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, ValueFromPipeline, ValueFromPipelineByPropertyName)][Alias('FullName')][string]$Path,
+        [switch]$Recurse,
+        [switch]$IncludeKnown
+    )
+    begin { $known = 'Zone.Identifier', 'SmartScreen', 'com.dropbox.attrs', 'com.dropbox.attributes', 'AFP_AfpInfo', 'AFP_Resource' }
+    process {
+        $root = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        # Folders can carry streams too, but Windows PowerShell 5.1 can't see those. Say so instead of looking clean.
+        $foldersToo = $PSVersionTable.PSVersion.Major -ge 7
+        if ($root.PSIsContainer -and -not $foldersToo) { Write-Warning 'Streams behind folders themselves were not checked. That needs PowerShell 7.' }
+        $missed = @()
+        $items = @($root)
+        if ($root.PSIsContainer) { $items += @(Get-ChildItem -LiteralPath $root.FullName -Recurse:$Recurse -Force -ErrorAction SilentlyContinue -ErrorVariable missed) }
+        foreach ($m in @($missed)) { if ($m) { Write-Warning "Not checked: $($m.TargetObject)" } }
+
+        foreach ($item in $items) {
+            if ($item.PSIsContainer -and -not $foldersToo) { continue }
+            try { $streams = @(Get-Item -LiteralPath $item.FullName -Stream * -Force -ErrorAction Stop | Where-Object Stream -ne ':$DATA') }
+            catch [System.Management.Automation.ItemNotFoundException], [System.IO.FileNotFoundException] { continue }   # no streams, or the file has just gone
+            catch { Write-Warning "Not checked: $($item.FullName)"; continue }
+
+            foreach ($s in $streams) {
+                if (-not $IncludeKnown -and $known -contains $s.Stream) { continue }
+                $kind = try { Get-StreamKind (Get-StreamStart $item.FullName $s.Stream) } catch { 'Could not be read' }
+                [pscustomobject]@{
+                    File   = $item.FullName
+                    Stream = $s.Stream
+                    Bytes  = $s.Length
+                    Kind   = $kind
+                }
+            }
+        }
+    }
+}
+
 function New-TicketNote {
     <#
     .SYNOPSIS
@@ -163,4 +238,4 @@ function New-TicketNote {
     }
 }
 
-Export-ModuleMember -Function Get-PCHealth, Test-NetworkPath, Get-InactiveAccount, New-TicketNote
+Export-ModuleMember -Function Get-PCHealth, Test-NetworkPath, Get-InactiveAccount, Get-HiddenStream, New-TicketNote

@@ -4,7 +4,7 @@
 
 [![tests](https://github.com/sur3aa/windows-support-toolkit/actions/workflows/tests.yml/badge.svg)](https://github.com/sur3aa/windows-support-toolkit/actions/workflows/tests.yml)
 
-PowerShell checks and short guides for four common service desk tickets: a slow PC, no internet, a locked account and a new starter.
+PowerShell checks and short guides for common service desk tickets: a slow PC, no internet, a locked account, a new starter and a suspicious file.
 
 The commands only read settings. They never change the PC, and every problem comes with a next step.
 
@@ -29,6 +29,7 @@ If Windows blocks the module, allow scripts for this window only: `Set-Execution
 | `Get-PCHealth` | Is it disk space, memory, a needed restart or a failed service? |
 | `Test-NetworkPath` | Which step breaks: IP address, gateway, DNS or the port? |
 | `Get-InactiveAccount` | Which enabled accounts have not signed in for 90 days? |
+| `Get-HiddenStream` | Is anything hidden behind these files, and is it a program? |
 | `New-TicketNote` | Turns the results into text for ServiceNow or Jira |
 
 Put the result straight into a ticket:
@@ -51,6 +52,7 @@ Get-ADUser -Filter * -Properties LastLogonDate, WhenCreated | Get-InactiveAccoun
 - [No internet or can't reach a site](runbooks/no-internet.md)
 - [Account keeps locking](runbooks/account-locked.md)
 - [New starter](runbooks/new-starter.md)
+- [A suspicious file, or hidden data](runbooks/hidden-data.md)
 
 Each guide says when to escalate and what to include.
 
@@ -59,10 +61,11 @@ Each guide says when to escalate and what to include.
 - **The network test stops at the first failure.** If DNS is broken, a failed port test tells you nothing new.
 - **A silent gateway is a warning.** Many routers block ping, so the test carries on.
 - **New starters are not called inactive.** An account that has never signed in counts from the day it was made.
+- **A check says what it couldn't check.** Windows PowerShell 5.1 can't see data hidden behind folders, only behind files. My first version stayed silent about that, which looked the same as "nothing found". Now it warns.
 
 ## Tests
 
-The tests replace Windows with made-up results, so they can check a full disk or a broken DNS server on any PC. GitHub runs them in both PowerShell versions. `Get-InactiveAccount` has been tested with sample accounts, not a live domain.
+Most tests replace Windows with made-up results, so they can check a full disk or a broken DNS server on any PC. The ones for `Get-HiddenStream` hide real data in real files. GitHub runs them in both PowerShell versions. `Get-InactiveAccount` has been tested with sample accounts, not a live domain.
 
 ## Credits
 
