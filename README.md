@@ -65,7 +65,9 @@ Each guide says when to escalate and what to include.
 
 ## Tests
 
-Most tests replace Windows with made-up results, so they can check a full disk or a broken DNS server on any PC. The ones for `Get-HiddenStream` hide real data in real files. GitHub runs them in both PowerShell versions. `Get-InactiveAccount` has been tested with sample accounts, not a live domain.
+Most tests replace Windows with made-up results, so they can check a full disk or a broken DNS server on any PC. Others open a real port, ping, look up real names and run both checks on the PC they're on. The ones for `Get-HiddenStream` hide real data in real files. GitHub runs them in both PowerShell versions. `Get-InactiveAccount` has been tested with sample accounts, not a live domain.
+
+Then [a script](tests/Test-TheTests.ps1) breaks the module 24 ways (23 in PowerShell 7), one at a time, to check that the tests notice. Writing it showed that the parts that talk to Windows had no tests at all.
 
 ## Credits
 

@@ -216,8 +216,10 @@ Describe 'Get-HiddenStream' {
         New-Item -ItemType Directory $private | Out-Null
         icacls $private /deny "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):(RD)" | Out-Null
         try {
-            Get-HiddenStream $folder -Recurse -WarningVariable warned -WarningAction SilentlyContinue | Out-Null
-            "$warned" | Should -Match 'Not checked: .*private'
+            # In its own window. In 5.1, Test-Connection leaves an administrator's window able to open
+            # every folder, and the tests above have pinged by now.
+            $ask = "Import-Module '$PSScriptRoot/../SupportToolkit/SupportToolkit.psd1'; Get-HiddenStream '$folder' -Recurse -WarningVariable w -WarningAction SilentlyContinue | Out-Null; `$w -join ' '"
+            "$(& (Get-Process -Id $PID).Path -NoProfile -Command $ask)" | Should -Match 'Not checked: .*private'
         }
         finally { icacls $private /reset | Out-Null }
     }
