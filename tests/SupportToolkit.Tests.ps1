@@ -47,6 +47,12 @@ Describe 'Test-NetworkPath' {
         Mock -ModuleName SupportToolkit Get-ActiveIPConfig { [pscustomobject]@{ InterfaceAlias = 'Wi-Fi'; IPv4Address = [pscustomobject]@{ IPAddress = '169.254.8.9' }; IPv4DefaultGateway = $null } }
         (Test-NetworkPath).Detail | Should -Match 'DHCP'
     }
+    It 'stops when there is no way out of the local network' {
+        Mock -ModuleName SupportToolkit Get-ActiveIPConfig { [pscustomobject]@{ InterfaceAlias = 'Ethernet'; IPv4Address = [pscustomobject]@{ IPAddress = '10.0.0.5' }; IPv4DefaultGateway = $null } }
+        $r = Test-NetworkPath | Select-Object -Last 1
+        $r.Check | Should -Be 'Gateway'
+        $r.Status | Should -Be 'Problem'
+    }
     It 'stops at DNS and does not try the port' {
         Mock -ModuleName SupportToolkit Resolve-Name { $false }
         (Test-NetworkPath | Select-Object -Last 1).Check | Should -Be 'DNS'
@@ -87,6 +93,69 @@ Describe 'New-TicketNote' {
         $note | Should -Match '\[OK\] Memory'
         $note | Should -Match '- DNS: Check the VPN\.'
         $note | Should -Not -Match '- Memory: '
+    }
+    It 'says so when nothing was wrong' {
+        [pscustomobject]@{ Check = 'Memory'; Status = 'OK'; Detail = '40% free'; NextStep = '' } | New-TicketNote -Issue 'Slow' | Should -Match 'Nothing wrong was found'
+    }
+}
+
+# The tests above swap these for made-up answers. Here they ask the Windows they run on.
+Describe 'The parts that talk to Windows' {
+    It 'tells an open port from a closed one' {
+        $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback, 0)
+        $listener.Start()
+        $port = $listener.LocalEndpoint.Port
+        InModuleScope SupportToolkit -Parameters @{ Port = $port } { param($Port) Test-Port '127.0.0.1' $Port } | Should -BeTrue
+        $listener.Stop()
+        InModuleScope SupportToolkit -Parameters @{ Port = $port } { param($Port) Test-Port '127.0.0.1' $Port } | Should -BeFalse
+    }
+    It 'gives up on an address that never answers' {
+        # 192.0.2.1 is set aside for examples, so nobody has it.
+        $time = [Diagnostics.Stopwatch]::StartNew()
+        InModuleScope SupportToolkit { Test-Port '192.0.2.1' 443 -TimeoutMs 500 } | Should -BeFalse
+        $time.Elapsed.TotalSeconds | Should -BeLessThan 5
+    }
+    It 'gets an answer when it pings itself' {
+        InModuleScope SupportToolkit { Test-Ping '127.0.0.1' } | Should -BeTrue
+    }
+    It 'finds a real name and not a made-up one' {
+        InModuleScope SupportToolkit { Resolve-Name 'github.com' } | Should -BeTrue
+        InModuleScope SupportToolkit { Resolve-Name 'no-such-pc.invalid' } | Should -BeFalse
+    }
+    It 'runs the whole health check on this PC' {
+        $r = @(Get-PCHealth)
+        $r.Check | Should -Be @('Disk space', 'Memory', 'Uptime', 'Pending restart', 'Services')
+        $r | Where-Object Status -notin 'OK', 'Problem' | Should -BeNullOrEmpty
+    }
+    It 'runs the whole network check on this PC' {
+        $r = @(Test-NetworkPath -Target github.com)
+        $r.Check | Should -Be @('IP address', 'Gateway', 'DNS', 'Connection')
+        $r[-1].Status | Should -Be 'OK'
+    }
+    It 'picks the adapter that leads to the internet, not a virtual one' {
+        Mock -ModuleName SupportToolkit Get-NetIPConfiguration {
+            foreach ($a in @('vEthernet', $null, 'Up'), @('Ethernet', '10.0.0.1', 'Disconnected'), @('Wi-Fi', '10.0.0.1', 'Up')) {
+                [pscustomobject]@{ InterfaceAlias = $a[0]; IPv4Address = '10.0.0.5'; IPv4DefaultGateway = $a[1]; NetAdapter = [pscustomobject]@{ Status = $a[2] } }
+            }
+        }
+        (InModuleScope SupportToolkit { Get-ActiveIPConfig }).InterfaceAlias | Should -Be 'Wi-Fi'
+    }
+    It 'leaves out services that are meant to be stopped' {
+        Mock -ModuleName SupportToolkit Get-CimInstance {
+            [pscustomobject]@{ Name = 'Broken'; DelayedAutoStart = $false }
+            [pscustomobject]@{ Name = 'Delayed'; DelayedAutoStart = $true }
+            [pscustomobject]@{ Name = 'Triggered'; DelayedAutoStart = $false }
+        }
+        Mock -ModuleName SupportToolkit Test-Path { $Path -like '*\Triggered\*' }
+        @(InModuleScope SupportToolkit { Get-StoppedAutoService }).Name | Should -Be 'Broken'
+    }
+    It 'sees a restart that <Who> is waiting for' -ForEach @(
+        @{ Who = 'Windows Update'; Key = '*RebootRequired' }
+        @{ Who = 'a Windows component'; Key = '*RebootPending' }
+    ) {
+        $script:waiting = $Key
+        Mock -ModuleName SupportToolkit Test-Path { $Path -like $script:waiting }.GetNewClosure()
+        InModuleScope SupportToolkit { Test-PendingReboot } | Should -BeTrue
     }
 }
 
@@ -132,6 +201,25 @@ Describe 'Get-HiddenStream' {
     It 'sees through a picture stored as base64 text' {
         Set-Content -LiteralPath $letter -Stream 'photo' ([Convert]::ToBase64String([byte[]](0xFF, 0xD8, 0xFF, 0xE0, 0, 16)))
         (Get-HiddenStream $letter).Kind | Should -Be 'Picture, as base64 text'
+    }
+    It 'sees through a program stored as base64 text' {
+        Set-Content -LiteralPath $letter -Stream 'notes' ([Convert]::ToBase64String([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0)))
+        (Get-HiddenStream $letter).Kind | Should -Be 'Program, as base64 text'
+    }
+    It 'still lists hidden data that another program has locked' {
+        Set-Content -LiteralPath $letter -Stream 'locked' 'x'
+        Mock -ModuleName SupportToolkit Get-StreamStart { throw 'The process cannot access the file' }
+        (Get-HiddenStream $letter).Kind | Should -Be 'Could not be read'
+    }
+    It 'names a folder it was not allowed to open' {
+        $private = Join-Path $folder 'private'
+        New-Item -ItemType Directory $private | Out-Null
+        icacls $private /deny "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):(RD)" | Out-Null
+        try {
+            Get-HiddenStream $folder -Recurse -WarningVariable warned -WarningAction SilentlyContinue | Out-Null
+            "$warned" | Should -Match 'Not checked: .*private'
+        }
+        finally { icacls $private /reset | Out-Null }
     }
     It 'leaves out the mark Windows puts on downloads, unless asked' {
         Set-Content -LiteralPath $letter -Stream 'Zone.Identifier' "[ZoneTransfer]`r`nZoneId=3"
