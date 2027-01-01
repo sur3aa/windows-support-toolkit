@@ -5,8 +5,9 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         shell: [powershell, pwsh]
     defaults:
@@ -24,7 +25,11 @@ jobs:
       - name: Lint
         run: |
           Import-Module ./tools/PSScriptAnalyzer/1.24.0/PSScriptAnalyzer.psd1
-          $found = Invoke-ScriptAnalyzer SupportToolkit -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+          # The analyzer itself crashes now and then ("Object reference not set"). Only a crash is tried again.
+          foreach ($try in 1..3) {
+            try { $found = Invoke-ScriptAnalyzer SupportToolkit -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -ErrorAction Stop; break }
+            catch { if ($try -eq 3) { throw }; "The analyzer crashed: $_" }
+          }
           $found | Format-Table -AutoSize
           if ($found) { exit 1 }
       - name: Test
@@ -32,3 +37,7 @@ jobs:
           $PSVersionTable.PSVersion.ToString()
           Import-Module ./tools/Pester/5.7.1/Pester.psd1
           Invoke-Pester tests -Output Detailed -CI
+      - name: Break the module on purpose
+        run: |
+          Import-Module ./tools/Pester/5.7.1/Pester.psd1
+          ./tests/Test-TheTests.ps1
