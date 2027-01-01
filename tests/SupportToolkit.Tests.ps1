@@ -149,12 +149,12 @@ Describe 'The parts that talk to Windows' {
         Mock -ModuleName SupportToolkit Test-Path { $Path -like '*\Triggered\*' }
         @(InModuleScope SupportToolkit { Get-StoppedAutoService }).Name | Should -Be 'Broken'
     }
-    It 'sees a restart that <Who> is waiting for' -ForEach @(
-        @{ Who = 'Windows Update'; Key = '*RebootRequired' }
-        @{ Who = 'a Windows component'; Key = '*RebootPending' }
-    ) {
-        $script:waiting = $Key
-        Mock -ModuleName SupportToolkit Test-Path { $Path -like $script:waiting }.GetNewClosure()
+    It 'sees a restart that Windows Update is waiting for' {
+        Mock -ModuleName SupportToolkit Test-Path { $Path -like '*RebootRequired' }
+        InModuleScope SupportToolkit { Test-PendingReboot } | Should -BeTrue
+    }
+    It 'sees a restart that a Windows component is waiting for' {
+        Mock -ModuleName SupportToolkit Test-Path { $Path -like '*RebootPending' }
         InModuleScope SupportToolkit { Test-PendingReboot } | Should -BeTrue
     }
 }
