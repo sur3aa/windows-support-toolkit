@@ -96,3 +96,74 @@ Describe 'Safety' {
         $code | Should -Not -Match '(?m)^\s*(Set-(?!StrictMode)|Remove-|Stop-|Start-|Restart-|Disable-|Enable-)\w+'
     }
 }
+
+# No stand-ins here: these hide real data in real files, on the NTFS disk the tests run on.
+Describe 'Get-HiddenStream' {
+    BeforeEach {
+        $folder = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory $folder | Out-Null
+        $letter = Join-Path $folder 'letter.txt'
+        Set-Content -LiteralPath $letter 'Dear Sam'
+    }
+    It 'finds nothing behind an ordinary file' {
+        Get-HiddenStream $folder | Should -BeNullOrEmpty
+    }
+    It 'finds hidden text that the file size does not show' {
+        $before = (Get-Item $letter).Length
+        Set-Content -LiteralPath $letter -Stream 'secret.txt' 'the safe code'
+        (Get-Item $letter).Length | Should -Be $before
+        $found = @(Get-HiddenStream $folder)
+        $found.Count | Should -Be 1
+        $found[0].File | Should -Be (Get-Item $letter).FullName
+        $found[0].Stream | Should -Be 'secret.txt'
+        $found[0].Kind | Should -Be 'Text'
+    }
+    It 'knows a hidden <Kind> by its first bytes, whatever it is called' -ForEach @(
+        @{ Kind = 'Program'; Bytes = 0x4D, 0x5A, 0x90, 0x00 }
+        @{ Kind = 'Picture'; Bytes = 0xFF, 0xD8, 0xFF, 0xE0 }
+        @{ Kind = 'Zip or Office file'; Bytes = 0x50, 0x4B, 0x03, 0x04 }
+        @{ Kind = 'Binary data'; Bytes = 0x01, 0x00, 0x02 }
+    ) {
+        $write = @{ LiteralPath = $letter; Stream = 'notes.txt'; Value = [byte[]]$Bytes }
+        if ($PSVersionTable.PSVersion.Major -ge 6) { $write.AsByteStream = $true } else { $write.Encoding = 'Byte' }
+        Set-Content @write
+        (Get-HiddenStream $letter).Kind | Should -Be $Kind
+    }
+    It 'sees through a picture stored as base64 text' {
+        Set-Content -LiteralPath $letter -Stream 'photo' ([Convert]::ToBase64String([byte[]](0xFF, 0xD8, 0xFF, 0xE0, 0, 16)))
+        (Get-HiddenStream $letter).Kind | Should -Be 'Picture, as base64 text'
+    }
+    It 'leaves out the mark Windows puts on downloads, unless asked' {
+        Set-Content -LiteralPath $letter -Stream 'Zone.Identifier' "[ZoneTransfer]`r`nZoneId=3"
+        Get-HiddenStream $letter | Should -BeNullOrEmpty
+        (Get-HiddenStream $letter -IncludeKnown).Stream | Should -Be 'Zone.Identifier'
+    }
+    It 'looks in folders inside folders only with -Recurse' {
+        $inner = Join-Path $folder 'inner'
+        New-Item -ItemType Directory $inner | Out-Null
+        Set-Content -LiteralPath (Join-Path $inner 'a.txt') 'x'
+        Set-Content -LiteralPath (Join-Path $inner 'a.txt') -Stream 'deep' 'x'
+        Get-HiddenStream $folder -WarningAction SilentlyContinue | Should -BeNullOrEmpty
+        (Get-HiddenStream $folder -Recurse -WarningAction SilentlyContinue).Stream | Should -Be 'deep'
+    }
+    It 'looks behind folders, or says that it cannot' {
+        $inner = Join-Path $folder 'inner'
+        New-Item -ItemType Directory $inner | Out-Null
+        cmd /c "echo x> `"${inner}:behind`""
+        $found = Get-HiddenStream $folder -WarningVariable warned -WarningAction SilentlyContinue
+        if ($PSVersionTable.PSVersion.Major -ge 7) { $found.Stream | Should -Be 'behind' }
+        else { "$warned" | Should -Match 'needs PowerShell 7' }
+    }
+    It 'handles square brackets in a file name' {
+        $odd = Join-Path $folder 'report [final].txt'
+        Set-Content -LiteralPath $odd 'x'
+        Set-Content -LiteralPath $odd -Stream 'extra' 'x'
+        (Get-HiddenStream $folder).Stream | Should -Be 'extra'
+    }
+    It 'changes nothing' {
+        Set-Content -LiteralPath $letter -Stream 'secret.txt' 'x'
+        $before = (Get-Item $letter).LastWriteTimeUtc
+        Get-HiddenStream $folder -Recurse | Out-Null
+        (Get-Item $letter).LastWriteTimeUtc | Should -Be $before
+    }
+}
