@@ -19,11 +19,13 @@ A file on an NTFS disk can carry extra streams. File Explorer doesn't show them,
 | Text | Often harmless. Read it with `Get-Content file.txt -Stream name` |
 | Could not be read | Another program has it open, or you don't have access |
 
+   `Zone.Identifier` only shows up here when its contents don't look like a download mark. Treat that as unusual.
+
 3. Check what a warning says. Anything under "Not checked" is unknown, not clean.
 
 **Don't delete it or run it.** Copying the file to a USB stick formatted as FAT32 or exFAT, or emailing it, drops the streams and the evidence with them.
 
-**Escalate** to security when a program is found. Include the full path, the stream name, the size and who uses the PC.
+**Escalate** to security when a program is found. Add `| New-TicketNote -Issue 'Suspicious file'` to put the path, stream name, size and PC name into the ticket, and say who uses the PC.
 
 To see it work on a file of your own:
 

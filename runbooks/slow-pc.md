@@ -9,6 +9,7 @@
    2. **Low disk space:** open Settings > System > Storage. Ask before deleting anything in the user's folders.
    3. **Low memory:** sort Task Manager by memory. Update or close the top app.
    4. **Stopped services:** read the System event log before starting them.
-4. If every check is OK, sort Task Manager by CPU and disk while the PC is slow.
+4. "Not checked" means unknown, not fine. Look at that part by hand.
+5. If every check is OK, sort Task Manager by CPU and disk while the PC is slow.
 
 **Escalate** when the disk reports errors, or the PC is still slow with nothing using it.

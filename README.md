@@ -38,11 +38,20 @@ Put the result straight into a ticket:
 Test-NetworkPath | New-TicketNote -Issue 'No internet' | Set-Clipboard
 ```
 
+You can paste a whole link, and a hidden file goes into a ticket the same way:
+
+```powershell
+Test-NetworkPath https://intranet.example.com:8443/leave
+Get-HiddenStream C:\Users\sam\Downloads | New-TicketNote -Issue 'Suspicious file'
+```
+
 `Get-InactiveAccount` reads accounts from the Active Directory module:
 
 ```powershell
 Get-ADUser -Filter * -Properties LastLogonDate, WhenCreated | Get-InactiveAccount -Days 90
 ```
+
+It also reads a CSV export: `Import-Csv users.csv | Get-InactiveAccount`. Open it on a PC that writes dates the same way as the one that made it.
 
 `LastLogonDate` can be up to about two weeks behind, so check before you disable anyone.
 
@@ -62,12 +71,24 @@ Each guide says when to escalate and what to include.
 - **A silent gateway is a warning.** Many routers block ping, so the test carries on.
 - **New starters are not called inactive.** An account that has never signed in counts from the day it was made.
 - **A check says what it couldn't check.** Windows PowerShell 5.1 can't see data hidden behind folders, only behind files. My first version stayed silent about that, which looked the same as "nothing found". Now it warns.
+- **A name proves nothing.** Windows marks downloads with a stream called `Zone.Identifier`, so version 1.1 skipped everything with that name. A program could hide by using it. Now the contents have to fit the name.
+
+## What went wrong before 1.2
+
+I tried to break version 1.1, and most of what I found was the same mistake: **something it couldn't see looked the same as good news.**
+
+- If Windows gave an error while listing services, the answer was "OK, no service stopped". Now it says "Not checked", and the ticket does too.
+- If you forgot to ask Active Directory for the dates, every account came back as "Never signed in". That's a list somebody might disable.
+- An empty result made a ticket that said "Nothing wrong was found".
+- 14.6% free disk space was rounded to 15% and passed.
+
+It also got the year wrong in tickets: a PC set to Arabic (Saudi Arabia) wrote 1448, because that region uses the Hijri calendar. [The tests for these](tests/Faults.Tests.ps1) failed on the old version.
 
 ## Tests
 
-Most tests replace Windows with made-up results, so they can check a full disk or a broken DNS server on any PC. Others open a real port, ping, look up real names and run both checks on the PC they're on. The ones for `Get-HiddenStream` hide real data in real files. GitHub runs them in both PowerShell versions. `Get-InactiveAccount` has been tested with sample accounts, not a live domain.
+Most tests replace Windows with made-up results, so they can check a full disk or a broken DNS server on any PC. Others open a real port, ping, look up real names and run both checks on the PC they're on. The ones for `Get-HiddenStream` hide real data in real files. GitHub runs them in both PowerShell versions. `Get-InactiveAccount` has been tested with sample accounts and a CSV file, not a live domain.
 
-Then [a script](tests/Test-TheTests.ps1) breaks the module 24 ways (23 in PowerShell 7), one at a time, to check that the tests notice. Writing it showed that the parts that talk to Windows had no tests at all.
+Then [a script](tests/Test-TheTests.ps1) breaks the module 44 ways (43 in PowerShell 7), one at a time, to check that the tests notice. Writing it showed that the parts that talk to Windows had no tests at all.
 
 ## Credits
 
