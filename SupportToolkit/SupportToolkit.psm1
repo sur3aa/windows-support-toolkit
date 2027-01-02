@@ -38,13 +38,14 @@ function Get-ActiveIPConfig {
     # One odd adapter can give an error while the others are fine, so only an empty answer counts.
     if (-not $up.Count -and @($problems).Count) { throw "$(@($problems)[0])" }
     # First the way out that Windows prefers. Without one, a real adapter before a virtual switch.
-    $up | Sort-Object { -not $_.IPv4DefaultGateway }, { Get-RouteCost $_ }, { -not $_.NetAdapter.HardwareInterface } | Select-Object -First 1
+    $up | Sort-Object { -not $_.IPv4DefaultGateway }, { Get-RouteCost $_ }, { -not $_.NetAdapter.HardwareInterface } -ErrorAction Stop | Select-Object -First 1
 }
 
 function Get-RouteCost {
     param($Config)
+    if (-not $Config.IPv4DefaultGateway) { return 0 }   # empty, and not always $null
     $route = @($Config.IPv4DefaultGateway)[0]
-    if ($route) { [int]$route.RouteMetric + [int]$route.InterfaceMetric } else { 0 }
+    [int]$route.RouteMetric + [int]$route.InterfaceMetric
 }
 
 function Test-Ping { param([string]$Address) Test-Connection -ComputerName $Address -Count 2 -Quiet }

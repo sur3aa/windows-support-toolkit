@@ -78,6 +78,12 @@ Describe 'The network test looks at the right thing' {
         }
         (Test-NetworkPath).Check | Should -Be 'IP address'
     }
+    It 'copes with an adapter whose list of gateways is empty' {
+        Mock -ModuleName SupportToolkit Get-NetIPConfiguration {
+            foreach ($i in 1, 2) { [pscustomobject]@{ InterfaceAlias = "Ethernet $i"; IPv4Address = '10.0.0.5'; IPv4DefaultGateway = @(); NetAdapter = [pscustomobject]@{ Status = 'Up'; HardwareInterface = $true } } }
+        }
+        (InModuleScope SupportToolkit { Get-ActiveIPConfig }).InterfaceAlias | Should -BeLike 'Ethernet ?'
+    }
     It 'does not say a name was found when DNS only says who runs the domain' {
         Mock -ModuleName SupportToolkit Resolve-DnsName { [pscustomobject]@{ Name = 'example.com'; Type = 'SOA' } }
         InModuleScope SupportToolkit { Resolve-Name 'no-address.example.com' } | Should -BeFalse
